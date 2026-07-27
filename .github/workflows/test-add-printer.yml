@@ -1,4 +1,4 @@
-name: Test add_printer
+name: Test printer-add paths
 
 # Fork-only workflow. It covers the one thing this fork adds -- the unattended
 # printer-add path -- and nothing else, so it stays green regardless of what
@@ -35,11 +35,12 @@ jobs:
           #   ha-ffmpeg               -- homeassistant.components.ffmpeg (module: haffmpeg)
           #   home-assistant-frontend -- provides the compiled hass_frontend module
           #   paho-mqtt               -- homeassistant.components.mqtt
+          #   zeroconf                -- homeassistant.components.zeroconf
           # Plus imports the integration makes without declaring them:
           #   aiofiles          -- __init__.py
           #   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
           #   beautifulsoup4    -- declared upstream, listed here for a bare runner
-          pip install ha-ffmpeg home-assistant-frontend paho-mqtt \
+          pip install ha-ffmpeg home-assistant-frontend paho-mqtt zeroconf \
                       aiofiles async_upnp_client beautifulsoup4 pytest pytest-asyncio
           # pytest-homeassistant-custom-component pins its own Home Assistant core,
           # so it is installed last and left to win. It leaves hass_frontend in

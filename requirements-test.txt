@@ -11,6 +11,7 @@ beautifulsoup4
 ha-ffmpeg
 home-assistant-frontend
 paho-mqtt
+zeroconf
 pytest
 pytest-asyncio
 pytest-homeassistant-custom-component

@@ -1,0 +1,40 @@
+{
+  "config": {
+    "step": {
+      "slicer_confirm": {
+        "title": "由 {name} 匯入印表機",
+        "description": "{name}（喺 {host}）而家開緊分享，想畀你一次過加晒啲印表機。㩒落去就會將每部機嘅 serial、地址同 LAN access code 抄一份入 Home Assistant，等佢可以直接連到你部機。全程唔需要任何 Home Assistant token。記住：一定要係你自己喺 slicer 嗰邊撳咗「分享」先好繼續。"
+      }
+    },
+    "abort": {
+      "missing_import_data": "serial、host 同 access_code 三樣都要有，先加得部機入嚟。",
+      "cannot_connect": "連唔到部印表機，驗唔到佢係咪真係喺度，所以乜都冇加。",
+      "no_pairing_token": "嗰個 slicer 冇畀 pairing token，安全起見乜都冇匯入。",
+      "no_slicer": "slicer 嘅分享已經過咗期。返去 slicer 嗰邊再開一次分享啦。",
+      "no_printers": "個 slicer 而家一部印表機都冇分享緊。",
+      "import_complete": "搞掂！啲印表機已經由 slicer 匯入咗 🎉"
+    },
+    "error": {
+      "cannot_connect_slicer": "搵唔到個 slicer。佢仲分享緊未？",
+      "slicer_rejected_pairing": "個 slicer 唔認呢個 pairing token。返去再開一次分享攞個新嘅。",
+      "slicer_bad_payload": "個 slicer 送過嚟嘅印表機資料唔齊，用唔到。"
+    }
+  },
+  "services": {
+    "add_printer": {
+      "name": "加印表機",
+      "description": "唔使開 UI 都加到部印表機（LAN 模式），方便 slicer、script 或者自動化直接交部機過嚟。加之前一定會先連連睇，連唔到就唔會加；已經加咗嘅 serial 亦都唔會加多次。",
+      "fields": {
+        "serial": { "name": "Serial", "description": "印表機 serial number，大細楷唔拘。" },
+        "host": { "name": "地址", "description": "印表機喺 LAN 上面嘅 IP 或者 hostname。" },
+        "access_code": { "name": "Access code", "description": "印表機screen上面嗰個 LAN access code。呢個係機密嚟㗎，Home Assistant 唔喺 loopback 嘅話記住要行 HTTPS 🔐" },
+        "name": { "name": "名", "description": "顯示個名，唔填就用「機種-serial」。" },
+        "print_cache_count": { "name": "列印記錄數量" },
+        "timelapse_cache_count": { "name": "縮時記錄數量" },
+        "usage_hours": { "name": "已用時數" },
+        "disable_ssl_verify": { "name": "唔驗證 SSL" },
+        "enable_firmware_update": { "name": "開韌體更新" }
+      }
+    }
+  }
+}

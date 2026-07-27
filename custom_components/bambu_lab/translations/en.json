@@ -18,10 +18,17 @@
       "cloudflare": "Cloudflare has blocked the connection attempt.",
       "curl_unavailable": "curl_cffi library is not available.",
       "missing_import_data": "serial, host and access_code are all required to add a printer.",
-      "cannot_connect": "Could not connect to the printer to verify it before adding."
+      "cannot_connect": "Could not connect to the printer to verify it before adding.",
+      "no_pairing_token": "That slicer did not offer a pairing token, so nothing was imported.",
+      "no_slicer": "The slicer discovery expired. Start sharing again in the slicer.",
+      "no_printers": "The slicer is not offering any printers right now.",
+      "import_complete": "Printers imported from the slicer."
     },
     "error": {
       "cannot_connect": "Failed to connect. Check credentials.",
+      "cannot_connect_slicer": "Could not reach the slicer. Is it still sharing?",
+      "slicer_rejected_pairing": "The slicer refused the pairing token. Start sharing again to get a fresh one.",
+      "slicer_bad_payload": "The slicer sent no usable printer details.",
       "cannot_connect_cloud_timeout": "Timed out trying to connect to Bambu Lab cloud.",
       "cannot_connect_cloud_access_denied": "Access denied by Bambu Lab cloud.",
       "cannot_connect_cloud_connection_refused": "Connection refused by Bambu Lab cloud.",
@@ -42,6 +49,10 @@
       "tfaCode": "2FA code is required. Please enter it now."
     },
     "step": {
+      "slicer_confirm": {
+        "title": "Import printers from {name}",
+        "description": "{name} at {host} is offering its printers. Importing copies each printer's serial, address and LAN access code into Home Assistant so it can connect to them directly. No Home Assistant token is involved. Only continue if you started sharing in the slicer yourself."
+      },
       "user": {
         "description": "Configuration via Bambu Lab cloud is simplest and fastest. Social media accounts without a password are not supported.\n\rYou can also reuse working authentication credentials from other printers. If found these will be listed by the email address.\n\rOr you can connect by manually providing the printer local connection details. This is required for a printer in Lan Mode.",
         "data": {

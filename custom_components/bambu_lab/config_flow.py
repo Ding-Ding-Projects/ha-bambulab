@@ -7,9 +7,10 @@ from typing import Any
 from collections import OrderedDict
 
 from homeassistant import config_entries
-from homeassistant.components import ssdp
-from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult, section
+from homeassistant.components import ssdp, zeroconf
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResult, FlowResultType, section
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import device_registry
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import DOMAIN, LOGGER
+from .slicer_pairing import async_fetch_slicer_printers
 from .pybambu import BambuClient, BambuCloud
 from .pybambu.bambu_cloud import (
     CloudflareError,
@@ -549,6 +551,86 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> FlowResult:
         LOGGER.debug("async_step_ssdp");
         return await self.async_step_user()
+
+    async def async_step_zeroconf(
+            self, discovery_info: zeroconf.ZeroconfServiceInfo
+    ) -> FlowResult:
+        """Discover a slicer that is offering its printers, with NO token anywhere.
+
+        The import step below still needs the caller to authenticate to Home
+        Assistant. This path removes that entirely by reversing the direction:
+        instead of the slicer pushing into Home Assistant with a long-lived
+        token, the slicer advertises `_bambu-slicer._tcp.local.` while the user
+        has sharing switched on, and Home Assistant comes to it.
+
+        Nothing is imported behind the user's back. This only raises a discovery
+        card; the user confirms in the Home Assistant UI, and only then does the
+        pairing below run. That confirmation is the authorisation -- it replaces
+        the token rather than skipping the question.
+        """
+        host = discovery_info.host
+        port = discovery_info.port or 8123
+        props = {k.lower(): v for k, v in (discovery_info.properties or {}).items()}
+        pairing = props.get("pairing", "")
+        name = props.get("name") or "BambuStudio"
+
+        LOGGER.debug(f"async_step_zeroconf: slicer '{name}' at {host}:{port}")
+
+        # The pairing token comes from the advertisement, so only something that
+        # saw the broadcast during the user's sharing window can fetch printer
+        # details. It is not a Home Assistant credential and grants nothing here.
+        if not pairing:
+            LOGGER.debug("async_step_zeroconf: advertisement carries no pairing token")
+            return self.async_abort(reason="no_pairing_token")
+
+        await self.async_set_unique_id(f"slicer-{host}-{pairing[:8]}", raise_on_progress=False)
+        self._abort_if_unique_id_configured()
+
+        self._slicer = {"host": host, "port": port, "pairing": pairing, "name": name}
+        self.context["title_placeholders"] = {"name": name}
+        return await self.async_step_slicer_confirm()
+
+    async def async_step_slicer_confirm(
+            self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Ask before pulling anything, then import every printer offered."""
+        errors = {}
+        slicer = getattr(self, "_slicer", None)
+        if slicer is None:
+            return self.async_abort(reason="no_slicer")
+
+        if user_input is not None:
+            printers, error = await async_fetch_slicer_printers(
+                self.hass, slicer["host"], slicer["port"], slicer["pairing"]
+            )
+            if error:
+                LOGGER.error(f"async_step_slicer_confirm: {error}")
+                errors["base"] = error
+            elif not printers:
+                return self.async_abort(reason="no_printers")
+            else:
+                # One entry per printer: hand each to the same import step so a
+                # discovered printer is identical to a hand-added one.
+                added = 0
+                for printer in printers:
+                    result = await self.hass.config_entries.flow.async_init(
+                        DOMAIN,
+                        context={"source": config_entries.SOURCE_IMPORT},
+                        data=printer,
+                    )
+                    if result.get("type") == FlowResultType.CREATE_ENTRY:
+                        added += 1
+                LOGGER.debug(f"async_step_slicer_confirm: imported {added} of {len(printers)}")
+                if added == 0:
+                    return self.async_abort(reason="already_configured")
+                return self.async_abort(reason="import_complete")
+
+        return self.async_show_form(
+            step_id="slicer_confirm",
+            description_placeholders={"name": slicer["name"], "host": slicer["host"]},
+            errors=errors,
+            last_step=True,
+        )
 
     async def async_step_import(
             self, import_data: dict[str, Any]
