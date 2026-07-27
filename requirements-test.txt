@@ -2,6 +2,12 @@
 # Pin Home Assistant to the floor declared in hacs.json so the tests exercise the
 # oldest version this integration claims to support.
 homeassistant==2025.1.4
+# Imports the integration makes that its manifest does not declare:
+#   aiofiles          -- __init__.py
+#   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
+aiofiles
+async_upnp_client
+beautifulsoup4
 pytest
 pytest-asyncio
 pytest-homeassistant-custom-component

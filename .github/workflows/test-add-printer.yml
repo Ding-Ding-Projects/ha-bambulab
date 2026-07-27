@@ -22,9 +22,13 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
+          # Imports the integration makes that its manifest does not declare:
+          #   aiofiles          -- __init__.py
+          #   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
+          #   beautifulsoup4    -- declared upstream, listed here for a bare runner
+          pip install aiofiles async_upnp_client beautifulsoup4 pytest pytest-asyncio
           # pytest-homeassistant-custom-component pins its own Home Assistant,
           # so it is installed last and left to win.
-          pip install aiofiles beautifulsoup4 pytest pytest-asyncio
           pip install "pytest-homeassistant-custom-component==0.13.196"
 
       - name: Show versions
