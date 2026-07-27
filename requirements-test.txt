@@ -8,6 +8,9 @@ homeassistant==2025.1.4
 aiofiles
 async_upnp_client
 beautifulsoup4
+ha-ffmpeg
+home-assistant-frontend
+paho-mqtt
 pytest
 pytest-asyncio
 pytest-homeassistant-custom-component

@@ -27,11 +27,20 @@ jobs:
           # start unless those set up -- which needs the compiled hass_frontend
           # package that only comes in with the real HA distribution.
           pip install "homeassistant==2025.1.4"
-          # Imports the integration makes that its manifest does not declare:
+          # The manifest's `dependencies` are Home Assistant components, and each
+          # brings a Python requirement that a real HA install fetches at runtime
+          # but a test environment does not. The config flow cannot start until
+          # they set up, so they are needed even though these tests never use
+          # ffmpeg or the frontend:
+          #   ha-ffmpeg               -- homeassistant.components.ffmpeg (module: haffmpeg)
+          #   home-assistant-frontend -- provides the compiled hass_frontend module
+          #   paho-mqtt               -- homeassistant.components.mqtt
+          # Plus imports the integration makes without declaring them:
           #   aiofiles          -- __init__.py
           #   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
           #   beautifulsoup4    -- declared upstream, listed here for a bare runner
-          pip install aiofiles async_upnp_client beautifulsoup4 pytest pytest-asyncio
+          pip install ha-ffmpeg home-assistant-frontend paho-mqtt \
+                      aiofiles async_upnp_client beautifulsoup4 pytest pytest-asyncio
           # pytest-homeassistant-custom-component pins its own Home Assistant core,
           # so it is installed last and left to win. It leaves hass_frontend in
           # place, which is exactly the combination the local run verified against.
