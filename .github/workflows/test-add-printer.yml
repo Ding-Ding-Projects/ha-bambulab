@@ -1,0 +1,36 @@
+name: Test add_printer
+
+# Fork-only workflow. It covers the one thing this fork adds -- the unattended
+# printer-add path -- and nothing else, so it stays green regardless of what
+# upstream changes elsewhere in the integration.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # pytest-homeassistant-custom-component pins its own Home Assistant,
+          # so it is installed last and left to win.
+          pip install aiofiles beautifulsoup4 pytest pytest-asyncio
+          pip install "pytest-homeassistant-custom-component==0.13.196"
+
+      - name: Show versions
+        run: |
+          python -c "from homeassistant.const import __version__; print('Home Assistant', __version__)"
+          python -m pytest --version
+
+      - name: Run tests
+        run: python -m pytest tests -q
