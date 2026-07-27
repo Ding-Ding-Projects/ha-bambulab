@@ -7,6 +7,9 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from pathlib import Path
 
+import voluptuous as vol
+
+from homeassistant import config_entries
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
@@ -14,6 +17,9 @@ from homeassistant.core import (
     ServiceCall,
     SupportsResponse,
 )
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
+import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.components.http import HomeAssistantView
 from aiohttp import web
@@ -30,6 +36,23 @@ from .coordinator import BambuDataUpdateCoordinator
 from .diagnostics import TO_REDACT
 from .frontend import BambuLabCardRegistration
 from .config_flow import CONFIG_VERSION
+
+
+# Validated at the service boundary so a malformed automation fails with a clear
+# message instead of a traceback from somewhere inside the config flow.
+ADD_PRINTER_SCHEMA = vol.Schema(
+    {
+        vol.Required("serial"): cv.string,
+        vol.Required("host"): cv.string,
+        vol.Required("access_code"): cv.string,
+        vol.Optional("name"): cv.string,
+        vol.Optional("print_cache_count", default=100): vol.Coerce(int),
+        vol.Optional("timelapse_cache_count", default=1): vol.Coerce(int),
+        vol.Optional("usage_hours", default=0): vol.Coerce(float),
+        vol.Optional("disable_ssl_verify", default=False): cv.boolean,
+        vol.Optional("enable_firmware_update", default=False): cv.boolean,
+    }
+)
 
 
 class PrintHistoryAPIView(HomeAssistantView):
@@ -348,6 +371,69 @@ class EnsureCacheFileAPIView(HomeAssistantView):
         except Exception as e:
             LOGGER.error(f"Error in ensure_cache_file API: {e}")
             return web.json_response({"error": "Internal server error"}, status=500)
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Set up component-level pieces that must exist before any printer does.
+
+    Every other service in this integration is registered in async_setup_entry, so it
+    only exists once a printer is configured. That is useless for adding the FIRST
+    printer, which is exactly what add_printer is for -- hence component level.
+
+    Cold start (integration installed, zero printers): Home Assistant only loads the
+    component when something asks for it, so `bambu_lab:` in configuration.yaml is
+    what makes this service exist before the first entry. Once any printer exists the
+    component loads on its own. This is documented in docs/unattended-printer-add.md.
+    """
+
+    async def handle_add_printer(call: ServiceCall) -> None:
+        """Start the config flow's import step from a REST-callable service.
+
+        Home Assistant does not expose config-entry creation over REST -- only over
+        the authenticated WebSocket API. Services are REST-callable, so this is the
+        bridge that makes unattended printer addition possible at all.
+        """
+        import_data = {
+            'serial': call.data.get('serial'),
+            'host': call.data.get('host'),
+            'access_code': call.data.get('access_code'),
+            'name': call.data.get('name'),
+            'print_cache_count': call.data.get('print_cache_count', 100),
+            'timelapse_cache_count': call.data.get('timelapse_cache_count', 1),
+            'usage_hours': call.data.get('usage_hours', 0),
+            'disable_ssl_verify': call.data.get('disable_ssl_verify', False),
+            'enable_firmware_update': call.data.get('enable_firmware_update', False),
+        }
+        # Deliberately not logged: call.data carries the printer access code.
+        LOGGER.debug(f"add_printer: requested for serial '{import_data['serial']}'")
+
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_IMPORT},
+            data=import_data,
+        )
+
+        # The flow reports failure by aborting. Surface that to the caller instead of
+        # letting a silent no-op look like success -- an automation that cannot tell
+        # "added" from "did nothing" is worse than one that fails loudly.
+        if result.get("type") == FlowResultType.ABORT:
+            reason = result.get("reason", "unknown")
+            if reason == "already_configured":
+                LOGGER.info(f"add_printer: '{import_data['serial']}' is already configured; nothing to do")
+                return
+            raise HomeAssistantError(f"Could not add printer '{import_data['serial']}': {reason}")
+
+        LOGGER.info(f"add_printer: added '{import_data['serial']}'")
+
+    hass.services.async_register(
+        DOMAIN,
+        "add_printer",
+        handle_add_printer,
+        schema=ADD_PRINTER_SCHEMA,
+        supports_response=SupportsResponse.NONE,
+    )
+
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

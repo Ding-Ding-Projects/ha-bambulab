@@ -16,6 +16,26 @@
 
 A Home Assistant Integration for Bambu Lab printers.
 
+> [!NOTE]
+> **This is a fork.** It tracks [greghesp/ha-bambulab](https://github.com/greghesp/ha-bambulab)
+> and adds exactly one thing: the **`bambu_lab.add_printer` service**, so another program on your
+> network can add a printer without anyone retyping its serial, host and access code into the UI.
+>
+> Home Assistant does not expose config-entry creation over the REST API — only over the
+> authenticated WebSocket API — so a plain HTTP call cannot add a printer. Services *are*
+> REST-callable, which is what makes this possible:
+>
+> ```
+> POST /api/services/bambu_lab/add_printer  ->  config flow "import" step  ->  config entry
+> ```
+>
+> See [docs/unattended-printer-add.md](docs/unattended-printer-add.md). The connection is still
+> verified before anything is written, already-configured serials are left alone, and it is LAN
+> mode only — interactive cloud sign-in does not belong in an unattended path.
+>
+> Everything else here is upstream's work. Bugs in the integration itself belong
+> [upstream](https://github.com/greghesp/ha-bambulab/issues), not on this fork.
+
 Join us on [Discord](https://discord.gg/rsUHAW3DKz)
 
 ## Docs

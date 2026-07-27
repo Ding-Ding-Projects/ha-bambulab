@@ -550,6 +550,85 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         LOGGER.debug("async_step_ssdp");
         return await self.async_step_user()
 
+    async def async_step_import(
+            self, import_data: dict[str, Any]
+    ) -> FlowResult:
+        """Add a printer in LAN mode without any UI interaction.
+
+        This lets another program on the user's network -- a slicer, a script, an
+        automation -- hand over a printer it already knows about, instead of making
+        the user retype the serial, host and access code into the UI.
+
+        Why a flow step rather than a plain API call: Home Assistant does not expose
+        config-entry creation over the REST API, only over the authenticated
+        WebSocket API, which is impractical to drive from a desktop app. Services
+        ARE reachable over REST, so `bambu_lab.add_printer` starts this step and that
+        is what makes the whole path REST-reachable. See __init__.py and
+        docs/unattended-printer-add.md.
+
+        The connection is still verified before anything is written: unattended must
+        not mean unchecked. A printer that does not answer is not added.
+        """
+        serial = str(import_data.get('serial', '')).strip().upper()
+        host = str(import_data.get('host', '')).strip()
+        access_code = str(import_data.get('access_code', '')).strip()
+
+        LOGGER.debug(f"async_step_import: importing serial '{serial}' at '{host}'")
+
+        if not serial or not host or not access_code:
+            LOGGER.error("async_step_import: serial, host and access_code are all required")
+            return self.async_abort(reason="missing_import_data")
+
+        # Entries created before this step have no unique ID, so the serial in the
+        # entry data is checked too -- otherwise importing an already-configured
+        # printer would silently create a duplicate.
+        for entry in self._async_current_entries():
+            if str(entry.data.get('serial', '')).upper() == serial:
+                LOGGER.debug(f"async_step_import: '{serial}' is already configured")
+                return self.async_abort(reason="already_configured")
+        await self.async_set_unique_id(serial, raise_on_progress=False)
+        self._abort_if_unique_id_configured()
+
+        disable_ssl_verify = bool(import_data.get('disable_ssl_verify', False))
+        config = {
+            'access_code': access_code,
+            'serial': serial,
+            'host': host,
+            'local_mqtt': True,
+            'disable_ssl_verify': disable_ssl_verify,
+        }
+        bambu = BambuClient(config)
+        result = await bambu.try_connection()
+        if result != 0:
+            LOGGER.error(f"async_step_import: could not connect to '{serial}' at '{host}' (result {result})")
+            return self.async_abort(reason="cannot_connect")
+
+        printer_name = f"{bambu.get_device().info.device_type}-{serial}"
+        LOGGER.debug(f"async_step_import: writing entry for '{printer_name}'")
+
+        data = {
+            "device_type": bambu.get_device().info.device_type,
+            "serial": serial,
+        }
+        options = {
+            "region": "",
+            "email": "",
+            "username": "",
+            "name": import_data.get('name') or printer_name,
+            "host": host,
+            "local_mqtt": True,
+            "auth_token": "",
+            "access_code": access_code,
+            "print_cache_count": max(-1, int(import_data.get('print_cache_count', 100))),
+            "timelapse_cache_count": max(-1, int(import_data.get('timelapse_cache_count', 1))),
+            "usage_hours": float(import_data.get('usage_hours', 0)),
+            "disable_ssl_verify": disable_ssl_verify,
+            "enable_firmware_update": bool(import_data.get('enable_firmware_update', False)),
+            "force_ip": (host != bambu.get_device().info.ip_address),
+        }
+
+        return self.async_create_entry(title=serial, data=data, options=options)
+
 
 class BambuOptionsFlowHandler(config_entries.OptionsFlow):
 

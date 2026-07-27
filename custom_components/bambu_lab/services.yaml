@@ -342,3 +342,79 @@ stop_filament_drying:
       selector:
         device:
           integration: bambu_lab
+add_printer:
+  name: Add Printer
+  description: >-
+    Add a printer in LAN mode without using the config-flow UI, so another program
+    (a slicer, a script, an automation) can hand over a printer it already knows
+    about. The connection is verified first; a printer that does not answer is not
+    added, and a serial that is already configured is left alone.
+  fields:
+    serial:
+      name: Serial
+      description: Printer serial number. Case-insensitive.
+      required: true
+      example: "01P00A000000000"
+      selector:
+        text:
+    host:
+      name: Host
+      description: LAN IP address or hostname of the printer.
+      required: true
+      example: "192.168.1.50"
+      selector:
+        text:
+    access_code:
+      name: Access code
+      description: >-
+        LAN access code shown on the printer's screen. This is a credential - send it
+        over HTTPS whenever Home Assistant is not on loopback.
+      required: true
+      selector:
+        text:
+          type: password
+    name:
+      name: Name
+      description: Friendly name. Defaults to <device type>-<serial>.
+      required: false
+      selector:
+        text:
+    print_cache_count:
+      name: Print cache count
+      required: false
+      default: 100
+      selector:
+        number:
+          min: -1
+          max: 1000
+          mode: box
+    timelapse_cache_count:
+      name: Timelapse cache count
+      required: false
+      default: 1
+      selector:
+        number:
+          min: -1
+          max: 1000
+          mode: box
+    usage_hours:
+      name: Usage hours
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    disable_ssl_verify:
+      name: Disable SSL verification
+      required: false
+      default: false
+      selector:
+        boolean:
+    enable_firmware_update:
+      name: Enable firmware update
+      required: false
+      default: false
+      selector:
+        boolean:

@@ -16,7 +16,9 @@
       "already_configured": "Device is already configured",
       "no_printers": "No unconfigured printers found in the account.",
       "cloudflare": "Cloudflare has blocked the connection attempt.",
-      "curl_unavailable": "curl_cffi library is not available."
+      "curl_unavailable": "curl_cffi library is not available.",
+      "missing_import_data": "serial, host and access_code are all required to add a printer.",
+      "cannot_connect": "Could not connect to the printer to verify it before adding."
     },
     "error": {
       "cannot_connect": "Failed to connect. Check credentials.",

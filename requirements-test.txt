@@ -1,0 +1,7 @@
+# Test-only dependencies for the fork's tests/ suite.
+# Pin Home Assistant to the floor declared in hacs.json so the tests exercise the
+# oldest version this integration claims to support.
+homeassistant==2025.1.4
+pytest
+pytest-asyncio
+pytest-homeassistant-custom-component
