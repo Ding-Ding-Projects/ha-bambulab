@@ -41,8 +41,9 @@ Everything else here is upstream's work and upstream's roadmap.
   On Windows, the plugin's `pytest-socket` AF_INET socketpair incompatibility
   blocks a normal invocation before test execution; an in-memory Selector-loop
   harness with a no-op plugin socket-disable hook and no repository edits
-  produced the 93/93 result. Hosted Ubuntu/Linux CI remains the canonical
-  unmodified invocation and a separate verdict.
+  produced the local 93/93 result. The canonical unmodified Ubuntu workflow
+  subsequently passed 93/93 in 3.36 seconds at
+  [run 30359258358](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358).
 - **Focused companion verification** — the Bambu Studio
   `home_assistant_tests` and `home_assistant_sharing_probe` targets compiled;
   the focused CTest set passed 5/5 and the native suite passed 30 cases with
@@ -64,7 +65,12 @@ Everything else here is upstream's work and upstream's roadmap.
   immutable comparable `v3.0.N` release above the inherited `v2.x` HACS
   history, and reconciles **Latest** to the
   highest monotonic workflow number so an older overlapping run cannot win by
-  finishing last. Pull requests test without releasing.
+  finishing last. Pull requests test without releasing. The verified workflow
+  published [`v3.0.7`](https://github.com/Ding-Ding-Projects/ha-bambulab/releases/tag/v3.0.7)
+  with a root-content zip and checksum. Hassfest passes; the separate HACS
+  repository validator is blocked on the fork/upstream's missing license and
+  the owner decision in
+  [issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1).
 
 ## Next
 

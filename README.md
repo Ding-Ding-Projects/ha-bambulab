@@ -64,12 +64,18 @@ A Home Assistant Integration for Bambu Lab printers.
 > Windows invocation is blocked before test execution by the plugin's
 > `pytest-socket` AF_INET socketpair incompatibility; an in-memory Selector-loop
 > harness with a no-op plugin socket-disable hook, and no repository edits,
-> produced the 93/93 result. Hosted Ubuntu/Linux CI remains the canonical
-> unmodified invocation. Native bilingual capture, a
+> produced the local 93/93 result. The canonical unmodified Ubuntu workflow
+> [passed 93/93 in 3.36 seconds](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358)
+> and published the tested root-content
+> [`v3.0.7` HACS package](https://github.com/Ding-Ding-Projects/ha-bambulab/releases/tag/v3.0.7).
+> Hassfest is green. The separate HACS repository validator remains red because
+> neither this fork nor upstream declares a license; that owner/legal decision is
+> tracked in [fork issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1)
+> rather than guessed here. Native bilingual capture, a
 > real Home Assistant discovery/confirmation run, a current-executor live REST
-> run, physical-printer verification, and hosted/remote proof are tracked in
+> run, and physical-printer verification are tracked in
 > [Bambu Studio issue #16](https://github.com/Ding-Ding-Projects/BambuStudio/issues/16);
-> this local evidence summary does not claim those live or hosted results.
+> this summary does not infer those remaining live results.
 >
 > Everything else here is upstream's work. Bugs in the integration itself belong
 > [upstream](https://github.com/greghesp/ha-bambulab/issues), not on this fork.

@@ -62,12 +62,17 @@ new serial/MQTT rejection group at 3/3. The
 normal Windows invocation is blocked before test execution by the fixture
 plugin's `pytest-socket` AF_INET socketpair incompatibility; the local result
 used an in-memory Selector-loop/no-op-hook harness with no repository edits,
-while hosted Ubuntu/Linux CI remains the canonical unmodified invocation.
+while the canonical unmodified Ubuntu workflow independently passed 93/93 in
+3.36 seconds at
+[run 30359258358](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358)
+and published the tested
+[`v3.0.7` HACS package](https://github.com/Ding-Ding-Projects/ha-bambulab/releases/tag/v3.0.7).
+Hassfest passes; HACS repository validation remains blocked on the missing
+fork/upstream license and owner decision in
+[fork issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1).
 Native bilingual capture, a real Home Assistant 2025.1.4
 discovery/confirmation flow, a current-executor live REST run, and a
-physical-printer success test remain pending. Exact hosted revisions, CI
-verdicts, and release evidence are tracked separately in Bambu Studio issue #16;
-this document does not infer them from local results.
+physical-printer success test remain pending.
 
 ### What the slicer must do
 

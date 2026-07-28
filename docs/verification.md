@@ -32,8 +32,9 @@ never presented as an executed result.
   invocation is blocked before test execution by the
   plugin's `pytest-socket` AF_INET socketpair incompatibility. An in-memory
   harness using a Selector loop and a no-op plugin socket-disable hook—with no
-  repository edits—yielded the clean 93/93 result. Hosted Ubuntu/Linux CI
-  remains the canonical unmodified invocation; no hosted verdict is inferred.
+  repository edits—yielded the clean local 93/93 result. The canonical
+  unmodified Ubuntu workflow independently passed 93/93 in 3.36 seconds at
+  [run 30359258358](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358).
 
 ## 1. Live REST against a running Home Assistant
 
@@ -114,9 +115,9 @@ The 1/1 and 3/3 focused results are part of the 93/93 suite, not extra tests. A 
 Windows invocation cannot reach test execution because the fixture plugin's
 `pytest-socket` hook rejects the AF_INET socketpair used on that platform. The
 verified local run used an in-memory harness—a Selector loop plus a no-op plugin
-socket-disable hook—and made no repository edits. Hosted Ubuntu/Linux CI remains
-the canonical place for the unmodified commands in §5; its result is not claimed
-here.
+socket-disable hook—and made no repository edits. The canonical unmodified
+Ubuntu commands in §5 subsequently passed 93/93 in 3.36 seconds at
+[run 30359258358](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358).
 
 ## 3. Companion verification
 
@@ -174,8 +175,9 @@ The following are still **pending**, not inferred:
   IPv6 ULA printer target without claiming that as a physical-printer success.
   A TEST-NET target is useful only for verifying pre-connection payload-policy
   refusal because it is intentionally outside the accepted LAN ranges.
-- record exact hosted revisions, CI verdicts, and release evidence separately;
-  this local document does not predict them.
+- resolve the missing-license owner decision tracked in
+  [fork issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1);
+  code and package validation cannot authorize licensing terms.
 
 ## 4. What is NOT verified
 
@@ -212,7 +214,13 @@ Stated plainly rather than left to assumption:
   test-environment package rather than a code fault (`async_upnp_client`,
   `hass_frontend`, `haffmpeg`, `zeroconf` — component requirements a real Home
   Assistant fetches at runtime). That history explains the pinned clean recipe;
-  it does not imply a hosted verdict for the current 0.13.205 suite.
+  the current 0.13.205 suite is now separately verified by hosted run
+  `30359258358`.
+- **HACS repository validation remains blocked on licensing metadata.** The
+  fork and upstream both report no license, upstream's license endpoint is 404,
+  and the HACS license check is not ignorable. No license was invented; owner
+  authority is required in
+  [fork issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1).
 
 ## 5. Reproducing
 
@@ -228,4 +236,4 @@ The commands above are the canonical unmodified Ubuntu/Linux reproduction.
 Windows currently needs the no-edit in-memory harness described above because
 the plugin's socket-disable hook and AF_INET socketpair conflict before test
 execution. The current 93/93 result remains distinct from the historical 89/89
-snapshot, and hosted CI must report its own verdict.
+snapshot; hosted CI reported the same 93/93 result in 3.36 seconds.

@@ -42,8 +42,9 @@ previous sessions. Everything below was reviewed through **2026-07-28**.
   harness using a Selector loop and a no-op plugin socket-disable hook, with no
   repository edits: the plugin's `pytest-socket` AF_INET socketpair
   incompatibility blocks a normal Windows invocation before test execution.
-  Hosted Ubuntu/Linux CI is the canonical unmodified invocation and remains a
-  separate verdict. Do not carry the historical 89/89 count forward as
+  The canonical unmodified Ubuntu workflow then passed 93/93 in 3.36 seconds at
+  [run 30359258358](https://github.com/Ding-Ding-Projects/ha-bambulab/actions/runs/30359258358).
+  Do not carry the historical 89/89 count forward as
   current-tree proof or treat unit evidence as a substitute for the pending
   real Home Assistant confirmation flow, current-executor live REST run, or
   physical-printer verification.
@@ -99,8 +100,17 @@ Two ways around it, and this fork implements both:
   `bambu_lab.zip`, publishes one immutable comparable `v3.0.N` release above
   the inherited `v2.x` HACS history, and
   reconciles **Latest** to the highest workflow number so an older overlapping
-  run cannot win by finishing last. Pull requests do not publish. The hosted
-  verdict remains unclaimed until the pushed run completes.
+  run cannot win by finishing last. Pull requests do not publish. The verified
+  hosted run published
+  [`v3.0.7`](https://github.com/Ding-Ding-Projects/ha-bambulab/releases/tag/v3.0.7);
+  its 4,174,680-byte root-content zip, SHA-256
+  `8110BE3DA2330F3BF192F308BC1F763261859771AD8F96748418E2338F4B77F9`,
+  contains 133 entries and a `3.0.7` manifest.
+- **One repository-metadata blocker remains external to the code.** Hassfest
+  passes, but HACS validation fails because both fork and upstream have no
+  declared license. The license check is not ignorable, and choosing terms
+  requires owner authority; the evidence and next action are in
+  [fork issue #1](https://github.com/Ding-Ding-Projects/ha-bambulab/issues/1).
 - **The full Release GUI build and English native capture are verified.** The
   final corrected DLL SHA-256 is
   `41BB1BFC754E3184C5908E2145A93E3640D3866E59380F32EEFF7A76F418E972`.
