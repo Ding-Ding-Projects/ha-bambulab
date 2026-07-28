@@ -1,17 +1,22 @@
-name: Test printer-add paths
+name: Test and release printer-add paths
 
 # Fork-only workflow. It covers the one thing this fork adds -- the unattended
-# printer-add path -- and nothing else, so it stays green regardless of what
-# upstream changes elsewhere in the integration.
+# printer-add path -- then packages the exact tested tree for HACS on every
+# default-branch push or manual dispatch.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  test-and-release:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -22,35 +27,93 @@ jobs:
       - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          # Full Home Assistant first: the integration's manifest declares
-          # `frontend` and `ffmpeg` as dependencies, and the config flow cannot
-          # start unless those set up -- which needs the compiled hass_frontend
-          # package that only comes in with the real HA distribution.
-          pip install "homeassistant==2025.1.4"
-          # The manifest's `dependencies` are Home Assistant components, and each
-          # brings a Python requirement that a real HA install fetches at runtime
-          # but a test environment does not. The config flow cannot start until
-          # they set up, so they are needed even though these tests never use
-          # ffmpeg or the frontend:
-          #   ha-ffmpeg               -- homeassistant.components.ffmpeg (module: haffmpeg)
-          #   home-assistant-frontend -- provides the compiled hass_frontend module
-          #   paho-mqtt               -- homeassistant.components.mqtt
-          #   zeroconf                -- homeassistant.components.zeroconf
-          # Plus imports the integration makes without declaring them:
-          #   aiofiles          -- __init__.py
-          #   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
-          #   beautifulsoup4    -- declared upstream, listed here for a bare runner
-          pip install ha-ffmpeg home-assistant-frontend paho-mqtt zeroconf \
-                      aiofiles async_upnp_client beautifulsoup4 pytest pytest-asyncio
-          # pytest-homeassistant-custom-component pins its own Home Assistant core,
-          # so it is installed last and left to win. It leaves hass_frontend in
-          # place, which is exactly the combination the local run verified against.
-          pip install "pytest-homeassistant-custom-component==0.13.196"
+          pip install -r requirements-test.txt
 
       - name: Show versions
         run: |
-          python -c "from homeassistant.const import __version__; print('Home Assistant', __version__)"
+          python -c "from homeassistant.const import __version__; assert __version__ == '2025.1.4', __version__; print('Home Assistant', __version__)"
+          python -c "from importlib.metadata import version; assert version('pytest-homeassistant-custom-component') == '0.13.205'; print('pytest-homeassistant-custom-component', version('pytest-homeassistant-custom-component'))"
           python -m pytest --version
 
       - name: Run tests
         run: python -m pytest tests -q
+
+      - name: Build the tested HACS package
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The inherited release history is already in the v2.x line. Start the
+          # fork's immutable CI releases above it so HACS sees them as upgrades.
+          version="3.0.${GITHUB_RUN_NUMBER}"
+          # HACS uses the release tag as its remote version. Keep the optional
+          # leading `v` as the only prefix so version comparison remains valid.
+          tag="v${version}"
+          stage="${RUNNER_TEMP}/bambu_lab-package"
+          mkdir -p "${stage}"
+          cp -a custom_components/bambu_lab/. "${stage}/"
+          python - "${stage}/manifest.json" "${version}" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          manifest["version"] = sys.argv[2]
+          path.write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8",
+          )
+          PY
+          (
+            cd "${stage}"
+            zip -q -r "${GITHUB_WORKSPACE}/bambu_lab.zip" .
+          )
+          sha256sum bambu_lab.zip > bambu_lab.zip.sha256
+          echo "RELEASE_VERSION=${version}" >> "${GITHUB_ENV}"
+          echo "RELEASE_TAG=${tag}" >> "${GITHUB_ENV}"
+
+      - name: Publish one immutable HACS release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.ORG_TOKEN || secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "${RELEASE_TAG}" \
+            bambu_lab.zip \
+            bambu_lab.zip.sha256 \
+            --target "${GITHUB_SHA}" \
+            --title "ha-bambulab ${RELEASE_VERSION}" \
+            --notes "Tested Home Assistant 2025.1.4 companion package from ${GITHUB_SHA}. The zip is the installable HACS payload built by this run." \
+            --latest=false
+
+          # Overlapping runs can finish out of order. Reconcile "Latest" to the
+          # highest monotonic workflow version instead of whichever job happened
+          # to finish last. A short repeat also covers release-list propagation.
+          selected_tag=""
+          for attempt in 1 2 3 4 5; do
+            latest_tag="$(
+              gh release list --limit 1000 \
+                --json tagName,isDraft,isPrerelease \
+                --jq '[.[] |
+                  select(.isDraft == false and .isPrerelease == false) |
+                  .tagName as $tag |
+                  ($tag | capture("^v3\\.0\\.(?<n>[0-9]+)$")) |
+                  {tag: $tag, n: (.n | tonumber)}
+                ] | max_by(.n).tag'
+            )"
+            if [[ -z "${latest_tag}" ]]; then
+              echo "No comparable v3.0.N release was visible on attempt ${attempt}." >&2
+              sleep 2
+              continue
+            fi
+            gh release edit "${latest_tag}" --latest
+            selected_tag="${latest_tag}"
+            sleep 2
+          done
+
+          if [[ -z "${selected_tag}" ]]; then
+            echo "Could not select the highest comparable release as Latest." >&2
+            exit 1
+          fi

@@ -34,6 +34,18 @@ from .commands import (
 from .tests import MockMQTTClient
 from .utils import safe_json_loads
 
+
+def _put_first_connection_result(
+    result: queue.Queue[int], result_code: int
+) -> bool:
+    """Publish only the first terminal connection result without blocking."""
+    try:
+        result.put_nowait(result_code)
+    except queue.Full:
+        return False
+    return True
+
+
 class WatchdogThread(threading.Thread):
 
     def __init__(self, client):
@@ -704,7 +716,23 @@ class BambuClient:
         return ftp
 
     async def try_connection(self):
-        """Test if we can connect to an MQTT broker."""
+        """Test an MQTT broker without blocking Home Assistant's event loop."""
+        loop = asyncio.get_running_loop()
+        blocking_result = loop.run_in_executor(None, self._try_connection_blocking)
+        try:
+            return await asyncio.shield(blocking_result)
+        except asyncio.CancelledError:
+            # A running executor call cannot be cancelled. Wait for its bounded
+            # cleanup before propagating cancellation so an async semaphore
+            # cannot release early and admit more real connection attempts.
+            try:
+                await blocking_result
+            except Exception:
+                pass
+            raise
+
+    def _try_connection_blocking(self):
+        """Run the complete blocking Paho connect/wait/disconnect transaction."""
         LOGGER.debug("Try Connection")
 
         result: queue.Queue[int] = queue.Queue(maxsize=1)
@@ -719,6 +747,13 @@ class BambuClient:
                            properties: mqtt.Properties | None = None, ):
 
             LOGGER.debug(f"try_on_connect: Connected to printer: {result_code}")
+            if result_code != 0:
+                LOGGER.warning(
+                    "Printer rejected the MQTT connection with result code %s",
+                    result_code,
+                )
+                _put_first_connection_result(result, result_code)
+                return
             self.subscribe_and_request_info()
 
         def try_on_disconnect(client_: mqtt.Client,
@@ -730,7 +765,7 @@ class BambuClient:
                 LOGGER.debug(f"Printer disconnected cleanly")
             else:
                 LOGGER.warning(f"Printer disconnected with error code: {result_code}")
-                result.put(result_code)
+                _put_first_connection_result(result, result_code)
 
             try_disconnect()
 
@@ -765,7 +800,7 @@ class BambuClient:
             # Observe system command is not needed here because it is not an initial message.
 
             if self.received_info and self.received_push:
-                result.put(0)
+                _put_first_connection_result(result, 0)
 
         self._test_mode = True
         if self._mock:
@@ -776,9 +811,7 @@ class BambuClient:
         self.client.on_disconnect = try_on_disconnect
         self.client.on_message = try_on_message
 
-        # Run the blocking tls_set method in a separate thread
-        loop = asyncio.get_event_loop()
-        await loop.run_in_executor(None, self.setup_tls)
+        self.setup_tls()
 
         host = self.host if self._local_mqtt else self.bambu_cloud.cloud_mqtt_host
         if self._local_mqtt:

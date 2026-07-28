@@ -6,6 +6,7 @@ already-configured serial must not be duplicated, and incomplete input must fail
 loudly rather than create a half-configured entry.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -134,6 +135,18 @@ async def test_import_requires_all_connection_fields(
     assert result["reason"] == "missing_import_data"
 
 
+async def test_import_rejects_serials_unsafe_for_paths_and_topics(
+    hass: HomeAssistant,
+) -> None:
+    """REST imports cannot persist path traversal or MQTT wildcards."""
+    client = _mock_bambu_client()
+    for serial in ("../escape", "ABC/DEF", "ABC+DEF", "ABC#DEF", "ABC.DEF"):
+        result = await _run_import(hass, client, serial=serial)
+        assert result["type"] == FlowResultType.ABORT
+        assert result["reason"] == "invalid_import_serial"
+    client.try_connection.assert_not_awaited()
+
+
 async def test_import_aborts_when_printer_unreachable(hass: HomeAssistant) -> None:
     """Unattended must not mean unchecked: a dead printer is not added."""
     result = await _run_import(hass, _mock_bambu_client(result=-1))
@@ -164,3 +177,58 @@ async def test_import_is_idempotent(hass: HomeAssistant) -> None:
     second = await _run_import(hass, _mock_bambu_client())
     assert second["type"] == FlowResultType.ABORT
     assert second["reason"] == "already_configured"
+
+
+async def test_concurrent_same_serial_import_aborts_in_progress_duplicate(
+    hass: HomeAssistant,
+) -> None:
+    """Only one live flow may probe and create an entry for a serial."""
+    connection_started = asyncio.Event()
+    release_connection = asyncio.Event()
+    client = _mock_bambu_client()
+
+    async def wait_for_release() -> int:
+        connection_started.set()
+        await release_connection.wait()
+        return 0
+
+    client.try_connection = AsyncMock(side_effect=wait_for_release)
+
+    with (
+        patch(
+            "custom_components.bambu_lab.config_flow.BambuClient",
+            return_value=client,
+        ) as client_factory,
+        patch(
+            "custom_components.bambu_lab.async_setup_entry",
+            return_value=True,
+        ),
+    ):
+        first_task = asyncio.create_task(
+            hass.config_entries.flow.async_init(
+                DOMAIN,
+                context={"source": SOURCE_IMPORT},
+                data=_import_data(),
+            )
+        )
+        await asyncio.wait_for(connection_started.wait(), timeout=1)
+        try:
+            second = await asyncio.wait_for(
+                hass.config_entries.flow.async_init(
+                    DOMAIN,
+                    context={"source": SOURCE_IMPORT},
+                    data=_import_data(),
+                ),
+                timeout=1,
+            )
+        finally:
+            release_connection.set()
+
+        first = await first_task
+        await hass.async_block_till_done()
+
+    assert first["type"] == FlowResultType.CREATE_ENTRY
+    assert second["type"] == FlowResultType.ABORT
+    assert second["reason"] == "already_in_progress"
+    client_factory.assert_called_once()
+    client.try_connection.assert_awaited_once()

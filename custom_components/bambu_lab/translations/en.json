@@ -18,11 +18,17 @@
       "cloudflare": "Cloudflare has blocked the connection attempt.",
       "curl_unavailable": "curl_cffi library is not available.",
       "missing_import_data": "serial, host and access_code are all required to add a printer.",
+      "invalid_import_serial": "The printer serial may contain only letters, numbers, underscores, and hyphens, up to 64 characters.",
       "cannot_connect": "Could not connect to the printer to verify it before adding.",
+      "already_in_progress": "This device is already being added.",
       "no_pairing_token": "That slicer did not offer a pairing token, so nothing was imported.",
+      "invalid_slicer_offer": "That slicer advertised an invalid or unsafe LAN endpoint or pairing credential, so Home Assistant did not connect.",
       "no_slicer": "The slicer discovery expired. Start sharing again in the slicer.",
-      "no_printers": "The slicer is not offering any printers right now.",
-      "import_complete": "Printers imported from the slicer."
+      "no_slicer_printers": "The slicer is not offering any printers right now.",
+      "import_complete": "Imported all {total} printers from the slicer.",
+      "import_partial": "Of {total} offered records, {added} printers were imported, {skipped} were already configured or being added, {failed} failed verification, and {rejected} were invalid, duplicate, or beyond the 32-printer limit.",
+      "import_failed": "No printers were imported from {total} offered records. {skipped} were already configured or being added, {failed} failed verification, and {rejected} were invalid, duplicate, or beyond the 32-printer limit.",
+      "import_in_progress": "All offered printers are already configured or being added."
     },
     "error": {
       "cannot_connect": "Failed to connect. Check credentials.",

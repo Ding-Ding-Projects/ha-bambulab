@@ -5,13 +5,12 @@ homeassistant==2025.1.4
 # Imports the integration makes that its manifest does not declare:
 #   aiofiles          -- __init__.py
 #   async_upnp_client -- via homeassistant.components.ssdp in config_flow.py
-aiofiles
-async_upnp_client
-beautifulsoup4
-ha-ffmpeg
-home-assistant-frontend
-paho-mqtt
-zeroconf
-pytest
-pytest-asyncio
-pytest-homeassistant-custom-component
+aiofiles==24.1.0
+async-upnp-client==0.42.0
+beautifulsoup4==4.12.3
+ha-ffmpeg==3.2.2
+home-assistant-frontend==20250109.2
+paho-mqtt==1.6.1
+zeroconf==0.136.2
+# This fixture release declares the exact Home Assistant 2025.1.4 floor above.
+pytest-homeassistant-custom-component==0.13.205

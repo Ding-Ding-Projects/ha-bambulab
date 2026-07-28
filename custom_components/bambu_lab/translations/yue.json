@@ -8,11 +8,17 @@
     },
     "abort": {
       "missing_import_data": "serial、host 同 access_code 三樣都要有，先加得部機入嚟。",
+      "invalid_import_serial": "印表機 serial 最多 64 個字，只可以有英文字母、數字、底線同連字號；斜線同 MQTT 百搭牌唔可以扮打印機搭順風車。",
       "cannot_connect": "連唔到部印表機，驗唔到佢係咪真係喺度，所以乜都冇加。",
+      "already_in_progress": "呢部印表機已經加緊，唔使同一時間排兩次隊。",
       "no_pairing_token": "嗰個 slicer 冇畀 pairing token，安全起見乜都冇匯入。",
+      "invalid_slicer_offer": "嗰個 slicer 廣播咗唔安全或者唔合規格嘅 LAN 位址、port 或 pairing credential，所以 Home Assistant 冇駁過去；呢道門唔會見招拆招亂開㗎。",
       "no_slicer": "slicer 嘅分享已經過咗期。返去 slicer 嗰邊再開一次分享啦。",
-      "no_printers": "個 slicer 而家一部印表機都冇分享緊。",
-      "import_complete": "搞掂！啲印表機已經由 slicer 匯入咗 🎉"
+      "no_slicer_printers": "個 slicer 而家一部印表機都冇分享緊。",
+      "import_complete": "搞掂，slicer 分享嘅 {total} 部印表機全部匯入咗 🎉",
+      "import_partial": "{total} 個分享記錄入面：成功匯入 {added} 部；{skipped} 部已經設定好或者加緊；{failed} 部連線驗證失敗；{rejected} 個記錄因為無效、重複或者超過 32 部上限而冇處理。數目交代清楚，唔玩失蹤。",
+      "import_failed": "今次由 {total} 個分享記錄入面一部都匯入唔到：{skipped} 部已經設定好或者加緊；{failed} 部連線驗證失敗；{rejected} 個記錄因為無效、重複或者超過 32 部上限而冇處理。",
+      "import_in_progress": "分享出嚟嘅印表機全部已經設定好或者加緊，唔使重複開工。"
     },
     "error": {
       "cannot_connect_slicer": "搵唔到個 slicer。佢仲分享緊未？",

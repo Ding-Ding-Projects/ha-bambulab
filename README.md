@@ -43,6 +43,34 @@ A Home Assistant Integration for Bambu Lab printers.
 > [docs/unattended-printer-add.md](docs/unattended-printer-add.md); what was actually tested is in
 > [docs/verification.md](docs/verification.md).
 >
+> **Current companion status (2026-07-28):** the full Bambu Studio Release GUI
+> build for [BambuStudio#16](https://github.com/Ding-Ding-Projects/BambuStudio/issues/16)
+> passes, with final corrected DLL SHA-256
+> `41BB1BFC754E3184C5908E2145A93E3640D3866E59380F32EEFF7A76F418E972`.
+> Real Lowlevel headless English captures were reviewed at 720×760 and 520×480;
+> a text-action shrink/clipping defect found in that pass was fixed, rebuilt,
+> and recaptured. Static checks pass 21/21 and the browser responsive matrix
+> passes 156/156. The focused native suite now passes 30 cases with 267
+> assertions, including four-wide Path B latency bounds and cancellation scene
+> cleanup. The production cross-host service probe remains green. The earlier
+> 89/89 Home Assistant result is retained as historical snapshot evidence; the
+> current clean functional suite pins Home Assistant 2025.1.4 and its matching
+> `pytest-homeassistant-custom-component==0.13.205` fixture package and passes
+> 93/93, including the targeted oversized-integer regression at 1/1 and the
+> three new serial/MQTT rejection regressions at 3/3. The normal
+> parser and REST import step now also reject serials that could escape cache
+> paths or act as MQTT topic wildcards, and a rejected MQTT CONNACK returns
+> immediately instead of idling through the ten-second timeout. The normal
+> Windows invocation is blocked before test execution by the plugin's
+> `pytest-socket` AF_INET socketpair incompatibility; an in-memory Selector-loop
+> harness with a no-op plugin socket-disable hook, and no repository edits,
+> produced the 93/93 result. Hosted Ubuntu/Linux CI remains the canonical
+> unmodified invocation. Native bilingual capture, a
+> real Home Assistant discovery/confirmation run, a current-executor live REST
+> run, physical-printer verification, and hosted/remote proof are tracked in
+> [Bambu Studio issue #16](https://github.com/Ding-Ding-Projects/BambuStudio/issues/16);
+> this local evidence summary does not claim those live or hosted results.
+>
 > Everything else here is upstream's work. Bugs in the integration itself belong
 > [upstream](https://github.com/greghesp/ha-bambulab/issues), not on this fork.
 
@@ -63,4 +91,3 @@ If you feel this integration was valuable and want to support it in other ways, 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=greghesp&repository=ha-bambulab&category=Integration)
 
 For more information on setting up and configuring ha-bambulab, [please read our full documentation](https://docs.page/greghesp/ha-bambulab/installation)
-

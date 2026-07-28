@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import logging
-import voluptuous as vol
-
-from typing import Any
+import asyncio
 from collections import OrderedDict
+from dataclasses import dataclass
+import logging
+from typing import Any
+
+import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.components import ssdp, zeroconf
@@ -24,7 +26,14 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import DOMAIN, LOGGER
-from .slicer_pairing import async_fetch_slicer_printers
+from .slicer_pairing import (
+    async_fetch_slicer_printers,
+    is_printer_serial_valid,
+    is_slicer_pairing_token_valid,
+    slicer_display_name,
+    slicer_discovery_unique_id,
+    slicer_endpoint_url,
+)
 from .pybambu import BambuClient, BambuCloud
 from .pybambu.bambu_cloud import (
     CloudflareError,
@@ -36,6 +45,8 @@ from .pybambu.bambu_cloud import (
 )
 
 CONFIG_VERSION = 2
+SLICER_IMPORT_CONCURRENCY = 4
+_IMPORT_CONNECTION_SEMAPHORE_KEY = f"{DOMAIN}_import_connection_semaphore"
 
 BOOLEAN_SELECTOR = BooleanSelector()
 NUMBER_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.NUMBER))
@@ -54,6 +65,125 @@ REGION_SELECTOR = SelectSelector(
         mode=SelectSelectorMode.LIST,
     )
 )
+
+
+def _import_connection_semaphore(hass: HomeAssistant) -> asyncio.BoundedSemaphore:
+    """Return the HA-instance-wide cap for blocking printer connection probes."""
+    limiter = hass.data.get(_IMPORT_CONNECTION_SEMAPHORE_KEY)
+    if limiter is None:
+        limiter = asyncio.BoundedSemaphore(SLICER_IMPORT_CONCURRENCY)
+        hass.data[_IMPORT_CONNECTION_SEMAPHORE_KEY] = limiter
+    return limiter
+
+
+@dataclass(frozen=True, slots=True)
+class SlicerImportSummary:
+    """Truthful aggregate of the child config-flow outcomes."""
+
+    added: int = 0
+    already_configured: int = 0
+    in_progress: int = 0
+    failed: int = 0
+    rejected: int = 0
+
+    @property
+    def total(self) -> int:
+        """Return the number of offered records accounted for."""
+        return (
+            self.added
+            + self.already_configured
+            + self.in_progress
+            + self.failed
+            + self.rejected
+        )
+
+
+def _slicer_import_abort_details(
+    summary: SlicerImportSummary,
+) -> tuple[str, dict[str, str] | None]:
+    """Map an aggregate to honest user-facing completion semantics."""
+    if summary.total == 0:
+        return "no_slicer_printers", None
+
+    placeholders = {
+        "added": str(summary.added),
+        "total": str(summary.total),
+        "skipped": str(summary.already_configured + summary.in_progress),
+        "failed": str(summary.failed),
+        "rejected": str(summary.rejected),
+    }
+    if summary.added == summary.total:
+        return "import_complete", placeholders
+    if summary.added:
+        return "import_partial", placeholders
+    if summary.failed or summary.rejected:
+        return "import_failed", placeholders
+    if summary.in_progress:
+        return "import_in_progress", None
+    return "already_configured", None
+
+
+async def _async_import_slicer_printer(
+    hass: HomeAssistant, printer: dict[str, Any]
+) -> str:
+    """Run one child flow and retain its actual outcome."""
+    serial = str(printer.get("serial", "")).strip().upper()
+    try:
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_IMPORT},
+            data=printer,
+        )
+        if result.get("type") == FlowResultType.CREATE_ENTRY:
+            return "added"
+        reason = str(result.get("reason", "unknown"))
+        if reason == "already_configured":
+            return "already_configured"
+        if reason == "already_in_progress":
+            return "in_progress"
+        LOGGER.warning(
+            "Slicer import for '%s' ended without an entry (%s)", serial, reason
+        )
+    except Exception as err:
+        # A malformed or concurrently retired child flow must not tear down the
+        # parent confirmation flow. Do not include exception text: third-party
+        # libraries may put connection details in it.
+        LOGGER.error(
+            "Slicer import for '%s' raised %s", serial, type(err).__name__
+        )
+    return "failed"
+
+
+async def _async_import_slicer_printers(
+    hass: HomeAssistant,
+    printers: list[dict[str, Any]],
+    *,
+    rejected: int = 0,
+) -> SlicerImportSummary:
+    """Import slicer printers in batches without flooding config flows."""
+    outcome_counts = {
+        "added": 0,
+        "already_configured": 0,
+        "in_progress": 0,
+        "failed": 0,
+    }
+    for offset in range(0, len(printers), SLICER_IMPORT_CONCURRENCY):
+        batch = printers[offset : offset + SLICER_IMPORT_CONCURRENCY]
+        results = await asyncio.gather(
+            *(
+                _async_import_slicer_printer(hass, printer)
+                for printer in batch
+            )
+        )
+        for outcome in results:
+            outcome_counts[outcome] += 1
+    return SlicerImportSummary(
+        added=outcome_counts["added"],
+        already_configured=outcome_counts["already_configured"],
+        in_progress=outcome_counts["in_progress"],
+        failed=outcome_counts["failed"],
+        rejected=rejected,
+    )
 
 
 class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
@@ -555,7 +685,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_zeroconf(
             self, discovery_info: zeroconf.ZeroconfServiceInfo
     ) -> FlowResult:
-        """Discover a slicer that is offering its printers, with NO token anywhere.
+        """Discover a slicer without requiring a Home Assistant access token.
 
         The import step below still needs the caller to authenticate to Home
         Assistant. This path removes that entirely by reversing the direction:
@@ -568,13 +698,13 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         pairing below run. That confirmation is the authorisation -- it replaces
         the token rather than skipping the question.
         """
+        # Home Assistant supplies the string form of its selected non-link-local
+        # IP address here, not the advertised `.local` hostname. Keep using that
+        # numeric value so the fetch cannot be redirected through DNS.
         host = discovery_info.host
-        port = discovery_info.port or 8123
+        port = discovery_info.port
         props = {k.lower(): v for k, v in (discovery_info.properties or {}).items()}
         pairing = props.get("pairing", "")
-        name = props.get("name") or "BambuStudio"
-
-        LOGGER.debug(f"async_step_zeroconf: slicer '{name}' at {host}:{port}")
 
         # The pairing token comes from the advertisement, so only something that
         # saw the broadcast during the user's sharing window can fetch printer
@@ -582,8 +712,22 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         if not pairing:
             LOGGER.debug("async_step_zeroconf: advertisement carries no pairing token")
             return self.async_abort(reason="no_pairing_token")
+        if (
+            not is_slicer_pairing_token_valid(pairing)
+            or slicer_endpoint_url(host, port) is None
+        ):
+            # Do not log the raw endpoint, name, or token from a rejected LAN
+            # advertisement. They are untrusted and may contain log delimiters.
+            LOGGER.debug("async_step_zeroconf: rejected an invalid or unsafe offer")
+            return self.async_abort(reason="invalid_slicer_offer")
 
-        await self.async_set_unique_id(f"slicer-{host}-{pairing[:8]}", raise_on_progress=False)
+        name = slicer_display_name(props.get("name"))
+        LOGGER.debug("async_step_zeroconf: slicer '%s' at %s:%s", name, host, port)
+
+        # Flow identity is deliberately endpoint-only. The pairing value is a
+        # credential and must not enter identity, persistence, or diagnostics,
+        # even as a prefix.
+        await self.async_set_unique_id(slicer_discovery_unique_id(host, port))
         self._abort_if_unique_id_configured()
 
         self._slicer = {"host": host, "port": port, "pairing": pairing, "name": name}
@@ -600,30 +744,34 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="no_slicer")
 
         if user_input is not None:
-            printers, error = await async_fetch_slicer_printers(
+            printers, error, rejected = await async_fetch_slicer_printers(
                 self.hass, slicer["host"], slicer["port"], slicer["pairing"]
             )
             if error:
                 LOGGER.error(f"async_step_slicer_confirm: {error}")
                 errors["base"] = error
             elif not printers:
-                return self.async_abort(reason="no_printers")
+                return self.async_abort(reason="no_slicer_printers")
             else:
                 # One entry per printer: hand each to the same import step so a
                 # discovered printer is identical to a hand-added one.
-                added = 0
-                for printer in printers:
-                    result = await self.hass.config_entries.flow.async_init(
-                        DOMAIN,
-                        context={"source": config_entries.SOURCE_IMPORT},
-                        data=printer,
-                    )
-                    if result.get("type") == FlowResultType.CREATE_ENTRY:
-                        added += 1
-                LOGGER.debug(f"async_step_slicer_confirm: imported {added} of {len(printers)}")
-                if added == 0:
-                    return self.async_abort(reason="already_configured")
-                return self.async_abort(reason="import_complete")
+                summary = await _async_import_slicer_printers(
+                    self.hass, printers, rejected=rejected
+                )
+                LOGGER.debug(
+                    "async_step_slicer_confirm: added=%s configured=%s "
+                    "in_progress=%s failed=%s rejected=%s",
+                    summary.added,
+                    summary.already_configured,
+                    summary.in_progress,
+                    summary.failed,
+                    summary.rejected,
+                )
+                reason, placeholders = _slicer_import_abort_details(summary)
+                return self.async_abort(
+                    reason=reason,
+                    description_placeholders=placeholders,
+                )
 
         return self.async_show_form(
             step_id="slicer_confirm",
@@ -655,11 +803,17 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
         host = str(import_data.get('host', '')).strip()
         access_code = str(import_data.get('access_code', '')).strip()
 
-        LOGGER.debug(f"async_step_import: importing serial '{serial}' at '{host}'")
-
         if not serial or not host or not access_code:
             LOGGER.error("async_step_import: serial, host and access_code are all required")
             return self.async_abort(reason="missing_import_data")
+        if not is_printer_serial_valid(serial):
+            # Serial values become MQTT topic segments and cache-directory
+            # names. Reject unsafe input before logging, connecting, or
+            # persisting it.
+            LOGGER.error("async_step_import: rejected an unsafe printer serial")
+            return self.async_abort(reason="invalid_import_serial")
+
+        LOGGER.debug(f"async_step_import: importing serial '{serial}' at '{host}'")
 
         # Entries created before this step have no unique ID, so the serial in the
         # entry data is checked too -- otherwise importing an already-configured
@@ -668,7 +822,7 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             if str(entry.data.get('serial', '')).upper() == serial:
                 LOGGER.debug(f"async_step_import: '{serial}' is already configured")
                 return self.async_abort(reason="already_configured")
-        await self.async_set_unique_id(serial, raise_on_progress=False)
+        await self.async_set_unique_id(serial)
         self._abort_if_unique_id_configured()
 
         disable_ssl_verify = bool(import_data.get('disable_ssl_verify', False))
@@ -680,7 +834,8 @@ class BambuLabFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
             'disable_ssl_verify': disable_ssl_verify,
         }
         bambu = BambuClient(config)
-        result = await bambu.try_connection()
+        async with _import_connection_semaphore(self.hass):
+            result = await bambu.try_connection()
         if result != 0:
             LOGGER.error(f"async_step_import: could not connect to '{serial}' at '{host}' (result {result})")
             return self.async_abort(reason="cannot_connect")
